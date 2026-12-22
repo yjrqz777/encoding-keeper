@@ -1,21 +1,29 @@
 import * as path from 'path';
-import * as iconv from 'iconv-lite';
 import * as vscode from 'vscode';
+import { decodeText, encodeText, EncodingLossError, inferSourceEncoding, type SupportedEncoding } from './encoding';
+import {
+	createEmptyRecordFile,
+	parseEncodingRecordFile,
+	setEncodingRecord,
+	type EncodingRecordFile
+} from './encoding-records';
 
 const RECORD_FILE_NAME = 'encoding-keeper.json';
-
-type EncodingRecords = Record<string, string>;
-
-interface EncodingRecordFile {
-	version: 1;
-	files: EncodingRecords;
-	folders: EncodingRecords;
-}
+const EXCLUDED_FOLDER_NAMES = new Set([
+	'.git',
+	'.vscode',
+	'.vscode-test',
+	'.vscode-extension-host',
+	'node_modules',
+	'dist',
+	'out',
+	'coverage'
+]);
 
 interface EncodingChoice {
 	command: string;
 	convertCommand: string;
-	encoding: string;
+	encoding: SupportedEncoding;
 	label: string;
 }
 
@@ -23,6 +31,12 @@ interface ConversionSummary {
 	converted: vscode.Uri[];
 	skipped: string[];
 	failed: string[];
+	cancelled: boolean;
+}
+
+interface FileCollection {
+	files: vscode.Uri[];
+	skippedPaths: vscode.Uri[];
 }
 
 const COMMON_ENCODINGS: EncodingChoice[] = [
@@ -36,17 +50,6 @@ const COMMON_ENCODINGS: EncodingChoice[] = [
 	{ command: 'encodingKeeper.recordWindows1252', convertCommand: 'encodingKeeper.convertWindows1252', encoding: 'windows1252', label: 'Windows 1252' }
 ];
 
-const ICONV_ENCODINGS: Record<string, string> = {
-	utf8: 'utf8',
-	gb2312: 'gb2312',
-	gbk: 'gbk',
-	utf8bom: 'utf8',
-	gb18030: 'gb18030',
-	cp950: 'cp950',
-	shiftjis: 'shiftjis',
-	windows1252: 'win1252'
-};
-
 let statusBarItem: vscode.StatusBarItem;
 const observedEncodings = new Map<string, string>();
 const restoringUris = new Set<string>();
@@ -55,7 +58,7 @@ const recordCache = new Map<string, EncodingRecordFile>();
 export function activate(context: vscode.ExtensionContext) {
 	statusBarItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
 	statusBarItem.command = 'encodingKeeper.showCurrentEncoding';
-	statusBarItem.tooltip = 'Show current file encoding';
+	statusBarItem.tooltip = vscode.l10n.t('Show current file encoding');
 
 	context.subscriptions.push(
 		statusBarItem,
@@ -82,7 +85,8 @@ export function activate(context: vscode.ExtensionContext) {
 		}),
 		vscode.workspace.onDidCloseTextDocument((document) => {
 			observedEncodings.delete(getUriKey(document.uri));
-		})
+		}),
+		...createRecordFileWatcher()
 	);
 
 	for (const document of vscode.workspace.textDocuments) {
@@ -120,6 +124,23 @@ async function handleDocumentOpened(document: vscode.TextDocument): Promise<void
 	}
 }
 
+function createRecordFileWatcher(): vscode.Disposable[] {
+	const watcher = vscode.workspace.createFileSystemWatcher('**/.vscode/encoding-keeper.json');
+	const invalidateRecordCache = (uri: vscode.Uri) => {
+		const folder = vscode.workspace.getWorkspaceFolder(uri);
+		if (folder) {
+			recordCache.delete(getUriKey(folder.uri));
+		}
+	};
+
+	return [
+		watcher,
+		watcher.onDidCreate(invalidateRecordCache),
+		watcher.onDidChange(invalidateRecordCache),
+		watcher.onDidDelete(invalidateRecordCache)
+	];
+}
+
 async function handleDocumentEncodingChanged(document: vscode.TextDocument): Promise<void> {
 	try {
 		if (!isLocalFileDocument(document)) {
@@ -153,7 +174,7 @@ async function showCurrentEncoding(): Promise<void> {
 			return;
 		}
 
-		void vscode.window.showInformationMessage(`Current encoding: ${document.encoding}`);
+		void vscode.window.showInformationMessage(vscode.l10n.t('Current encoding: {0}', document.encoding));
 		void updateStatusBar();
 	} catch (error) {
 		showError('Failed to show current encoding.', error);
@@ -164,15 +185,19 @@ async function recordEncodingFromMenu(choice: EncodingChoice, uriFromMenu?: vsco
 	try {
 		const uri = uriFromMenu ?? getActiveFileDocument()?.uri;
 		if (!uri || uri.scheme !== 'file') {
-			void vscode.window.showInformationMessage('Encoding Keeper only supports local files and folders.');
+			void vscode.window.showInformationMessage(vscode.l10n.t('Encoding Keeper only supports local files and folders.'));
 			return;
 		}
 
-		await saveMenuEncodingRecord(uri, choice.encoding);
+		const saved = await saveMenuEncodingRecord(uri, choice.encoding);
+		if (!saved) {
+			return;
+		}
+
 		void updateStatusBar();
-		void vscode.window.showInformationMessage(`Recorded ${choice.label} for ${uri.fsPath}.`);
+		void vscode.window.showInformationMessage(vscode.l10n.t('Recorded {0} for {1}.', choice.label, uri.fsPath));
 	} catch (error) {
-		showError(`Failed to record ${choice.label}.`, error);
+		showError(vscode.l10n.t('Failed to record {0}.', choice.label), error);
 	}
 }
 
@@ -180,7 +205,7 @@ async function convertEncodingFromMenu(choice: EncodingChoice, uriFromMenu?: vsc
 	try {
 		const uri = uriFromMenu ?? getActiveFileDocument()?.uri;
 		if (!uri || uri.scheme !== 'file') {
-			void vscode.window.showInformationMessage('Encoding Keeper only supports local files and folders.');
+			void vscode.window.showInformationMessage(vscode.l10n.t('Encoding Keeper only supports local files and folders.'));
 			return;
 		}
 
@@ -196,46 +221,69 @@ async function convertEncodingFromMenu(choice: EncodingChoice, uriFromMenu?: vsc
 		void updateStatusBar();
 		showConversionSummary(choice, summary);
 	} catch (error) {
-		showError(`Failed to convert to ${choice.label}.`, error);
+		showError(vscode.l10n.t('Failed to convert to {0}.', choice.label), error);
 	}
 }
 
 async function convertFolderEncoding(uri: vscode.Uri, choice: EncodingChoice): Promise<void> {
-	const files = await collectFiles(uri);
-	if (files.length === 0) {
-		void vscode.window.showInformationMessage('No files found in this folder.');
+	const collection = await collectFiles(uri);
+	if (collection.files.length === 0) {
+		const skippedCount = collection.skippedPaths.length;
+		const message = skippedCount > 0
+			? vscode.l10n.t('No eligible files found. Skipped {0} protected or linked path(s).', skippedCount)
+			: vscode.l10n.t('No eligible files found in this folder.');
+		void vscode.window.showInformationMessage(message);
 		return;
 	}
 
 	const confirmation = await vscode.window.showWarningMessage(
-		`Convert ${files.length} file(s) under "${uri.fsPath}" to ${choice.label}?`,
+		vscode.l10n.t('Convert {0} file(s) under "{1}" to {2}? Git, VS Code, dependency, build-output, and coverage directories, plus symbolic links, are skipped.', collection.files.length, uri.fsPath, choice.label),
 		{ modal: true },
-		'Convert'
+		vscode.l10n.t('Convert')
 	);
 
-	if (confirmation !== 'Convert') {
+	if (confirmation !== vscode.l10n.t('Convert')) {
 		return;
 	}
 
 	const summary = await vscode.window.withProgress(
 		{
 			location: vscode.ProgressLocation.Notification,
-			title: `Encoding Keeper: converting to ${choice.label}`,
-			cancellable: false
+			title: vscode.l10n.t('Encoding Keeper: converting to {0}', choice.label),
+			cancellable: true
 		},
-		async (progress) => {
+		async (progress, token) => {
 			const result = createConversionSummary();
-			for (let index = 0; index < files.length; index++) {
+			for (let index = 0; index < collection.files.length; index++) {
+				if (token.isCancellationRequested) {
+					result.cancelled = true;
+					break;
+				}
+
 				progress.report({
-					message: `${index + 1}/${files.length} ${vscode.workspace.asRelativePath(files[index], false)}`
+					message: `${index + 1}/${collection.files.length} ${vscode.workspace.asRelativePath(collection.files[index], false)}`
 				});
-				await convertFileToEncoding(files[index], choice, result);
+				await convertFileToEncoding(collection.files[index], choice, result);
 			}
+			result.cancelled = token.isCancellationRequested;
 			return result;
 		}
 	);
 
-	await saveConvertedEncodingRecords(uri, summary.converted, choice.encoding);
+	for (const skippedPath of collection.skippedPaths) {
+		summary.skipped.push(vscode.l10n.t('{0} (excluded from folder conversion)', skippedPath.fsPath));
+	}
+
+	const canRememberFolderEncoding = collection.skippedPaths.length === 0
+		&& summary.converted.length === collection.files.length
+		&& summary.skipped.length === 0
+		&& summary.failed.length === 0
+		&& !summary.cancelled;
+	await saveConvertedEncodingRecords(
+		canRememberFolderEncoding ? uri : undefined,
+		summary.converted,
+		choice.encoding
+	);
 	void updateStatusBar();
 	showConversionSummary(choice, summary);
 }
@@ -249,7 +297,7 @@ async function openWithRememberedEncoding(uriFromMenu?: vscode.Uri): Promise<voi
 
 		const rememberedEncoding = await getRememberedEncoding(uri);
 		if (!rememberedEncoding) {
-			void vscode.window.showInformationMessage('No remembered encoding for this file.');
+			void vscode.window.showInformationMessage(vscode.l10n.t('No remembered encoding for this file.'));
 			return;
 		}
 
@@ -268,14 +316,16 @@ async function clearEncodingRecord(uriFromMenu?: vscode.Uri): Promise<void> {
 
 		const folder = vscode.workspace.getWorkspaceFolder(uri);
 		if (!folder) {
-			void vscode.window.showInformationMessage('Encoding Keeper only records files inside a workspace folder.');
+			void vscode.window.showInformationMessage(vscode.l10n.t('Encoding Keeper only records paths inside a workspace folder.'));
 			return;
 		}
 
 		const records = await readRecords(folder);
 		const recordKey = getRecordKey(uri, folder);
-		if (!records.files[recordKey] && !records.folders[recordKey]) {
-			void vscode.window.showInformationMessage('No encoding record for this file.');
+		if (!Object.hasOwn(records.files, recordKey) && !Object.hasOwn(records.folders, recordKey)) {
+			void vscode.window.showInformationMessage(
+				vscode.l10n.t('No encoding record is set directly for this path. A parent folder record may still apply.')
+			);
 			return;
 		}
 
@@ -283,7 +333,7 @@ async function clearEncodingRecord(uriFromMenu?: vscode.Uri): Promise<void> {
 		delete records.folders[recordKey];
 		await writeRecords(folder, records);
 		void updateStatusBar();
-		void vscode.window.showInformationMessage('Encoding record cleared for this file.');
+		void vscode.window.showInformationMessage(vscode.l10n.t('Encoding record cleared for the selected path.'));
 	} catch (error) {
 		showError('Failed to clear encoding record.', error);
 	}
@@ -293,17 +343,17 @@ async function clearAllEncodingRecords(): Promise<void> {
 	try {
 		const folders = vscode.workspace.workspaceFolders ?? [];
 		if (folders.length === 0) {
-			void vscode.window.showInformationMessage('No workspace folder is open.');
+			void vscode.window.showInformationMessage(vscode.l10n.t('No workspace folder is open.'));
 			return;
 		}
 
 		const confirmation = await vscode.window.showWarningMessage(
-			'Clear all remembered encodings in this workspace?',
+			vscode.l10n.t('Clear all remembered encodings in this workspace?'),
 			{ modal: true },
-			'Clear All'
+			vscode.l10n.t('Clear All')
 		);
 
-		if (confirmation !== 'Clear All') {
+		if (confirmation !== vscode.l10n.t('Clear All')) {
 			return;
 		}
 
@@ -312,7 +362,7 @@ async function clearAllEncodingRecords(): Promise<void> {
 		}
 
 		void updateStatusBar();
-		void vscode.window.showInformationMessage('All encoding records cleared.');
+		void vscode.window.showInformationMessage(vscode.l10n.t('All encoding records cleared.'));
 	} catch (error) {
 		showError('Failed to clear all encoding records.', error);
 	}
@@ -324,7 +374,7 @@ async function reopenWithEncoding(uri: vscode.Uri, encoding: string, reveal: boo
 
 	if (openDocument?.isDirty && openDocument.encoding !== encoding) {
 		void vscode.window.showWarningMessage(
-			`Save or close this file before reopening it with remembered encoding ${encoding}.`
+			vscode.l10n.t('Save or close this file before reopening it with remembered encoding {0}.', encoding)
 		);
 		rememberObservedEncoding(openDocument);
 		return;
@@ -341,7 +391,7 @@ async function reopenWithEncoding(uri: vscode.Uri, encoding: string, reveal: boo
 
 		if (document.encoding !== encoding) {
 			void vscode.window.showWarningMessage(
-				`Tried to reopen with remembered encoding ${encoding}, but VS Code is using ${document.encoding}.`
+				vscode.l10n.t('Tried to reopen with remembered encoding {0}, but VS Code is using {1}.', encoding, document.encoding)
 			);
 		}
 
@@ -361,13 +411,13 @@ async function convertFileToEncoding(
 		const wasOpen = Boolean(openDocument);
 		const wasActive = vscode.window.activeTextEditor?.document.uri.toString() === getUriKey(uri);
 		if (openDocument?.isDirty) {
-			summary.skipped.push(`${uri.fsPath} (unsaved changes)`);
+			summary.skipped.push(vscode.l10n.t('{0} (unsaved changes)', uri.fsPath));
 			return;
 		}
 
 		const bytes = await vscode.workspace.fs.readFile(uri);
 		if (containsNullByte(bytes)) {
-			summary.skipped.push(`${uri.fsPath} (binary file)`);
+			summary.skipped.push(vscode.l10n.t('{0} (binary file)', uri.fsPath));
 			return;
 		}
 
@@ -379,7 +429,11 @@ async function convertFileToEncoding(
 		const encodedBytes = encodeText(text, choice.encoding);
 
 		if (wasOpen) {
-			await closeOpenTabsForUri(uri);
+			const tabsClosed = await closeOpenTabsForUri(uri);
+			if (!tabsClosed) {
+				summary.skipped.push(vscode.l10n.t('{0} (editor tab could not be closed)', uri.fsPath));
+				return;
+			}
 		}
 
 		await vscode.workspace.fs.writeFile(uri, encodedBytes);
@@ -390,20 +444,24 @@ async function convertFileToEncoding(
 		}
 	} catch (error) {
 		const detail = error instanceof Error ? error.message : String(error);
-		summary.failed.push(`${uri.fsPath} (${detail})`);
+		if (error instanceof EncodingLossError) {
+			summary.skipped.push(vscode.l10n.t('{0} (characters cannot be represented in {1})', uri.fsPath, choice.label));
+		} else {
+			summary.failed.push(`${uri.fsPath} (${detail})`);
+		}
 	}
 }
 
-async function closeOpenTabsForUri(uri: vscode.Uri): Promise<void> {
+async function closeOpenTabsForUri(uri: vscode.Uri): Promise<boolean> {
 	const tabs = vscode.window.tabGroups.all
 		.flatMap((group) => group.tabs)
 		.filter((tab) => isTabForUri(tab, uri));
 
 	if (tabs.length === 0) {
-		return;
+		return true;
 	}
 
-	await vscode.window.tabGroups.close(tabs, true);
+	return vscode.window.tabGroups.close(tabs, true);
 }
 
 function isTabForUri(tab: vscode.Tab, uri: vscode.Uri): boolean {
@@ -419,27 +477,45 @@ function isTabForUri(tab: vscode.Tab, uri: vscode.Uri): boolean {
 	return false;
 }
 
-async function collectFiles(uri: vscode.Uri): Promise<vscode.Uri[]> {
-	const files: vscode.Uri[] = [];
+async function collectFiles(uri: vscode.Uri): Promise<FileCollection> {
+	const collection: FileCollection = { files: [], skippedPaths: [] };
+	const currentFolderName = path.basename(uri.fsPath).toLowerCase();
+	const stat = await vscode.workspace.fs.stat(uri);
+	if ((stat.type & vscode.FileType.SymbolicLink) !== 0 || EXCLUDED_FOLDER_NAMES.has(currentFolderName)) {
+		collection.skippedPaths.push(uri);
+		return collection;
+	}
+
 	const entries = await vscode.workspace.fs.readDirectory(uri);
 
 	for (const [name, type] of entries) {
 		const child = vscode.Uri.joinPath(uri, name);
 		if ((type & vscode.FileType.SymbolicLink) !== 0) {
+			collection.skippedPaths.push(child);
 			continue;
 		}
 
 		if ((type & vscode.FileType.Directory) !== 0) {
-			files.push(...await collectFiles(child));
+			if (EXCLUDED_FOLDER_NAMES.has(name.toLowerCase())) {
+				collection.skippedPaths.push(child);
+				continue;
+			}
+
+			const nestedCollection = await collectFiles(child);
+			collection.files.push(...nestedCollection.files);
+			collection.skippedPaths.push(...nestedCollection.skippedPaths);
 			continue;
 		}
 
 		if ((type & vscode.FileType.File) !== 0) {
-			files.push(child);
+			collection.files.push(child);
+			continue;
 		}
+
+		collection.skippedPaths.push(child);
 	}
 
-	return files;
+	return collection;
 }
 
 async function saveConvertedEncodingRecords(
@@ -465,66 +541,22 @@ async function saveConvertedEncodingRecords(
 		const workspaceFolder = vscode.workspace.getWorkspaceFolder(folderUri);
 		if (workspaceFolder) {
 			const records = await getRecords(workspaceFolder);
-			records.folders[getRecordKey(folderUri, workspaceFolder)] = encoding;
+			setEncodingRecord(records.folders, getRecordKey(folderUri, workspaceFolder), encoding);
 		}
-	}
+	} else {
+		for (const fileUri of fileUris) {
+			const workspaceFolder = vscode.workspace.getWorkspaceFolder(fileUri);
+			if (!workspaceFolder) {
+				continue;
+			}
 
-	for (const fileUri of fileUris) {
-		const workspaceFolder = vscode.workspace.getWorkspaceFolder(fileUri);
-		if (!workspaceFolder) {
-			continue;
+			const records = await getRecords(workspaceFolder);
+			setEncodingRecord(records.files, getRecordKey(fileUri, workspaceFolder), encoding);
 		}
-
-		const records = await getRecords(workspaceFolder);
-		records.files[getRecordKey(fileUri, workspaceFolder)] = encoding;
 	}
 
 	for (const { folder, records } of recordsByFolder.values()) {
 		await writeRecords(folder, records);
-	}
-}
-
-function encodeText(text: string, encoding: string): Uint8Array {
-	const iconvEncoding = ICONV_ENCODINGS[encoding];
-	if (!iconvEncoding) {
-		throw new Error(`Unsupported encoding: ${encoding}`);
-	}
-
-	const encoded = iconv.encode(text, iconvEncoding);
-	if (encoding === 'utf8bom') {
-		return Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), encoded]);
-	}
-
-	return encoded;
-}
-
-function decodeText(bytes: Uint8Array, encoding: string): string {
-	const iconvEncoding = ICONV_ENCODINGS[encoding];
-	if (!iconvEncoding) {
-		throw new Error(`Unsupported encoding: ${encoding}`);
-	}
-
-	return iconv.decode(Buffer.from(bytes), iconvEncoding);
-}
-
-function inferSourceEncoding(
-	bytes: Uint8Array,
-	rememberedEncoding: string | undefined,
-	documentEncoding: string | undefined
-): string | undefined {
-	if (isUtf8Bytes(bytes)) {
-		return 'utf8';
-	}
-
-	return rememberedEncoding ?? documentEncoding;
-}
-
-function isUtf8Bytes(bytes: Uint8Array): boolean {
-	try {
-		new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-		return true;
-	} catch {
-		return false;
 	}
 }
 
@@ -536,21 +568,24 @@ function createConversionSummary(): ConversionSummary {
 	return {
 		converted: [],
 		skipped: [],
-		failed: []
+		failed: [],
+		cancelled: false
 	};
 }
 
 function showConversionSummary(choice: EncodingChoice, summary: ConversionSummary): void {
-	const message = `Converted ${summary.converted.length} file(s) to ${choice.label}.`;
+	const message = summary.cancelled
+		? vscode.l10n.t('Conversion stopped. Converted {0} file(s) to {1}.', summary.converted.length, choice.label)
+		: vscode.l10n.t('Converted {0} file(s) to {1}.', summary.converted.length, choice.label);
 	const details = [
-		...summary.skipped.slice(0, 3).map((entry) => `Skipped: ${entry}`),
-		...summary.failed.slice(0, 3).map((entry) => `Failed: ${entry}`)
+		...summary.skipped.slice(0, 3).map((entry) => vscode.l10n.t('Skipped: {0}', entry)),
+		...summary.failed.slice(0, 3).map((entry) => vscode.l10n.t('Failed: {0}', entry))
 	];
 	const remaining = summary.skipped.length + summary.failed.length - details.length;
-	const suffix = remaining > 0 ? ` ${remaining} more issue(s).` : '';
+	const suffix = remaining > 0 ? ` ${vscode.l10n.t('{0} more issue(s).', remaining)}` : '';
 
 	if (summary.skipped.length > 0 || summary.failed.length > 0) {
-		void vscode.window.showWarningMessage(`${message} ${details.join(' ')}${suffix}`);
+		void vscode.window.showWarningMessage(vscode.l10n.t('{0} {1}{2}', message, details.join(' '), suffix));
 		return;
 	}
 
@@ -565,7 +600,8 @@ async function getRememberedEncoding(uri: vscode.Uri): Promise<string | undefine
 
 	const records = await readRecords(folder);
 	const recordKey = getRecordKey(uri, folder);
-	return records.files[recordKey] ?? getFolderEncodingRecord(recordKey, records);
+	const fileEncoding = Object.hasOwn(records.files, recordKey) ? records.files[recordKey] : undefined;
+	return fileEncoding ?? getFolderEncodingRecord(recordKey, records);
 }
 
 async function saveRememberedEncoding(uri: vscode.Uri, encoding: string): Promise<void> {
@@ -581,27 +617,33 @@ async function saveRememberedEncoding(uri: vscode.Uri, encoding: string): Promis
 		return;
 	}
 
-	records.files[recordKey] = encoding;
+	setEncodingRecord(records.files, recordKey, encoding);
 	await writeRecords(folder, records);
 }
 
-async function saveMenuEncodingRecord(uri: vscode.Uri, encoding: string): Promise<void> {
+async function saveMenuEncodingRecord(uri: vscode.Uri, encoding: string): Promise<boolean> {
 	const folder = vscode.workspace.getWorkspaceFolder(uri);
 	if (!folder) {
-		void vscode.window.showInformationMessage('Encoding Keeper only records paths inside a workspace folder.');
-		return;
+		void vscode.window.showInformationMessage(vscode.l10n.t('Encoding Keeper only records paths inside a workspace folder.'));
+		return false;
 	}
 
 	const records = await readRecords(folder);
 	const recordKey = getRecordKey(uri, folder);
 
 	if (await isDirectory(uri)) {
-		records.folders[recordKey] = encoding;
+		setEncodingRecord(records.folders, recordKey, encoding);
 	} else {
-		records.files[recordKey] = encoding;
+		setEncodingRecord(records.files, recordKey, encoding);
 	}
 
 	await writeRecords(folder, records);
+	return true;
+}
+
+async function isDirectory(uri: vscode.Uri): Promise<boolean> {
+	const stat = await vscode.workspace.fs.stat(uri);
+	return (stat.type & vscode.FileType.Directory) !== 0;
 }
 
 async function readRecords(folder: vscode.WorkspaceFolder): Promise<EncodingRecordFile> {
@@ -611,21 +653,22 @@ async function readRecords(folder: vscode.WorkspaceFolder): Promise<EncodingReco
 		return cachedRecords;
 	}
 
+	let bytes: Uint8Array;
 	try {
-		const bytes = await vscode.workspace.fs.readFile(getRecordFileUri(folder));
-		const parsed = JSON.parse(new TextDecoder().decode(bytes)) as Partial<EncodingRecordFile>;
-		const records: EncodingRecordFile = {
-			version: 1,
-			files: isRecordMap(parsed.files) ? parsed.files : {},
-			folders: isRecordMap(parsed.folders) ? parsed.folders : {}
-		};
-		recordCache.set(folderKey, records);
-		return records;
-	} catch {
+		bytes = await vscode.workspace.fs.readFile(getRecordFileUri(folder));
+	} catch (error) {
+		if (!(error instanceof vscode.FileSystemError) || error.code !== 'FileNotFound') {
+			throw error;
+		}
+
 		const records = createEmptyRecordFile();
 		recordCache.set(folderKey, records);
 		return records;
 	}
+
+	const records = parseEncodingRecordFile(new TextDecoder().decode(bytes));
+	recordCache.set(folderKey, records);
+	return records;
 }
 
 async function writeRecords(folder: vscode.WorkspaceFolder, records: EncodingRecordFile): Promise<void> {
@@ -638,40 +681,19 @@ async function writeRecords(folder: vscode.WorkspaceFolder, records: EncodingRec
 	recordCache.set(getUriKey(folder.uri), records);
 }
 
-function createEmptyRecordFile(): EncodingRecordFile {
-	return {
-		version: 1,
-		files: {},
-		folders: {}
-	};
-}
-
 function getFolderEncodingRecord(fileRecordKey: string, records: EncodingRecordFile): string | undefined {
 	const segments = fileRecordKey.split('/');
 
 	while (segments.length > 1) {
 		segments.pop();
 		const folderKey = segments.join('/');
-		const encoding = records.folders[folderKey];
+		const encoding = Object.hasOwn(records.folders, folderKey) ? records.folders[folderKey] : undefined;
 		if (encoding) {
 			return encoding;
 		}
 	}
 
-	return records.folders[''];
-}
-
-async function isDirectory(uri: vscode.Uri): Promise<boolean> {
-	const stat = await vscode.workspace.fs.stat(uri);
-	return (stat.type & vscode.FileType.Directory) !== 0;
-}
-
-function isRecordMap(value: unknown): value is EncodingRecords {
-	if (!value || typeof value !== 'object' || Array.isArray(value)) {
-		return false;
-	}
-
-	return Object.values(value).every((encoding) => typeof encoding === 'string');
+	return Object.hasOwn(records.folders, '') ? records.folders[''] : undefined;
 }
 
 async function updateStatusBar(): Promise<void> {
@@ -684,16 +706,28 @@ async function updateStatusBar(): Promise<void> {
 	const document = editor.document;
 	const activeUriKey = getUriKey(document.uri);
 	const currentEncoding = document.encoding;
-	const rememberedEncoding = await getRememberedEncoding(document.uri);
+	try {
+		const rememberedEncoding = await getRememberedEncoding(document.uri);
 
-	if (vscode.window.activeTextEditor?.document.uri.toString() !== activeUriKey) {
-		return;
+		const activeDocument = vscode.window.activeTextEditor?.document;
+		if (activeDocument?.uri.toString() !== activeUriKey || activeDocument.encoding !== currentEncoding) {
+			return;
+		}
+
+		statusBarItem.text = rememberedEncoding && rememberedEncoding !== currentEncoding
+			? vscode.l10n.t('Encoding: {0} / remembered: {1}', currentEncoding, rememberedEncoding)
+			: vscode.l10n.t('Encoding: {0}', currentEncoding);
+		statusBarItem.tooltip = vscode.l10n.t('Show current file encoding');
+		statusBarItem.show();
+	} catch (error) {
+		console.error('Failed to read the active file encoding record.', error);
+		const activeDocument = vscode.window.activeTextEditor?.document;
+		if (activeDocument?.uri.toString() === activeUriKey && activeDocument.encoding === currentEncoding) {
+			statusBarItem.text = vscode.l10n.t('Encoding: {0}', currentEncoding);
+			statusBarItem.tooltip = vscode.l10n.t('Could not read the saved encoding record.');
+			statusBarItem.show();
+		}
 	}
-
-	statusBarItem.text = rememberedEncoding && rememberedEncoding !== currentEncoding
-		? `Encoding: ${currentEncoding} / remembered: ${rememberedEncoding}`
-		: `Encoding: ${currentEncoding}`;
-	statusBarItem.show();
 }
 
 function rememberObservedEncoding(document: vscode.TextDocument): void {
@@ -744,12 +778,12 @@ function getUriKey(uri: vscode.Uri): string {
 function getActiveFileDocument(): vscode.TextDocument | undefined {
 	const document = vscode.window.activeTextEditor?.document;
 	if (!document) {
-		void vscode.window.showInformationMessage('No active editor.');
+		void vscode.window.showInformationMessage(vscode.l10n.t('No active editor.'));
 		return undefined;
 	}
 
 	if (!isLocalFileDocument(document)) {
-		void vscode.window.showInformationMessage('Encoding Keeper only supports local files.');
+		void vscode.window.showInformationMessage(vscode.l10n.t('Encoding Keeper only supports local files.'));
 		return undefined;
 	}
 
@@ -759,7 +793,7 @@ function getActiveFileDocument(): vscode.TextDocument | undefined {
 function getTargetFileUri(uriFromMenu?: vscode.Uri): vscode.Uri | undefined {
 	if (uriFromMenu) {
 		if (uriFromMenu.scheme !== 'file') {
-			void vscode.window.showInformationMessage('Encoding Keeper only supports local files.');
+			void vscode.window.showInformationMessage(vscode.l10n.t('Encoding Keeper only supports local files.'));
 			return undefined;
 		}
 
@@ -776,5 +810,5 @@ function findOpenDocument(uri: vscode.Uri): vscode.TextDocument | undefined {
 
 function showError(message: string, error: unknown): void {
 	const detail = error instanceof Error ? error.message : String(error);
-	void vscode.window.showErrorMessage(`${message} ${detail}`);
+	void vscode.window.showErrorMessage(vscode.l10n.t('{0} {1}', vscode.l10n.t(message), detail));
 }

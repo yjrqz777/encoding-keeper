@@ -6,6 +6,12 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 
 ## [Unreleased]
 
+- Prevent lossy conversion when the target encoding cannot represent all characters.
+- Protect Git, VS Code, dependency, build-output, and coverage directories during folder conversion, and allow long conversions to be cancelled.
+- Preserve encoding records when the record file is malformed or incompatible.
+- Add editor and Explorer actions for recording and clearing encodings, plus a Command Palette entry for clearing all records.
+- Replace the placeholder test with encoding and record-file regression tests.
+
 ## [0.0.8] - 2026-07-11
 
 - Automatically restore remembered encodings for VS Code Git diff documents.

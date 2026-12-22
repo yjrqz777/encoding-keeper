@@ -14,7 +14,7 @@
 				"--user-data-dir=${workspaceFolder}/.vscode-extension-host/user-data",
 				"--extensions-dir=${workspaceFolder}/.vscode-extension-host/extensions",
 				"--extensionDevelopmentPath=${workspaceFolder}",
-				"D:\\document\\code\\codingtest"
+				"${workspaceFolder}"
 			],
 			"outFiles": [
 				"${workspaceFolder}/dist/**/*.js"

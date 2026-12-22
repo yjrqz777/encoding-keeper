@@ -2,7 +2,7 @@
 
 Encoding Keeper is a VS Code extension for projects that contain files with mixed encodings. It remembers the preferred encoding for individual files or folders, restores that encoding when files are opened, and can convert files or folders to another encoding.
 
-Encoding Keeper 是一个 VS Code 扩展，用于管理工作区内混合编码文件。它可以记录文件或文件夹的编码、打开时自动恢复编码，并支持一键转码。
+Encoding Keeper 是一个 VS Code 扩展，用于管理工作区内混合编码文件。它可以记录文件或文件夹的编码、打开时自动恢复编码，并支持一键转码。转码会检查字符是否能被目标编码完整表示，避免静默丢字；文件夹任务可取消，并会跳过版本控制、VS Code 配置、依赖和构建产物目录。
 
 ## Features
 
@@ -13,7 +13,9 @@ Encoding Keeper 是一个 VS Code 扩展，用于管理工作区内混合编码�
 - Show the active file encoding in the status bar.
 - Automatically restore remembered encodings for both working-tree files and VS Code Git diff documents.
 - Convert a file or folder to another encoding.
-- Ask for confirmation before converting a folder.
+- Ask for confirmation before converting a folder, and allow the conversion to be cancelled.
+- Skip `.git`, `node_modules`, and symbolic links during folder conversion.
+- Skip conversions that would replace characters unsupported by the target encoding.
 - Skip dirty files during conversion to avoid overwriting unsaved changes.
 
 ## Supported Encodings
@@ -49,7 +51,13 @@ Encoding Keeper: 一键转码为
 
 Select the target encoding. File conversion runs immediately. Folder conversion shows a confirmation dialog first, then processes files recursively.
 
-When converting an open file, Encoding Keeper closes the editor tab before writing the converted bytes. If the file was active, it is reopened with the target encoding afterward.
+Folder conversion excludes Git metadata, VS Code settings and test installations, dependencies, generated build output, coverage output, and symbolic links. You can still convert an individual file inside an excluded directory by selecting that file directly.
+
+When converting an open file, Encoding Keeper closes the editor tab before writing the converted bytes. If VS Code cannot close the tab, the file is skipped. If the file was active, it is reopened with the target encoding afterward.
+
+Conversion is skipped when the target encoding cannot represent every character. The original file is left unchanged instead of silently replacing characters with `?` or another fallback.
+
+If every eligible file in a folder converts successfully, the target encoding is saved as a folder record. When conversion is cancelled or any file is skipped or fails, only successfully converted files receive individual records. This avoids applying the target encoding to files that were left unchanged.
 
 If the source bytes are valid UTF-8, conversion decodes them as UTF-8 even when the file is currently displayed with the wrong encoding. This avoids saving already-garbled editor text when, for example, a UTF-8 file was opened as GB2312.
 
@@ -81,14 +89,18 @@ Matching order:
 2. Nearest parent folder record in `folders`.
 3. VS Code default encoding behavior.
 
+The record file is validated before use. If it is malformed or uses an unsupported file format, operations that need to read or update records report the problem and leave the file untouched. The explicit “clear all records” command can reset it after confirmation.
+
 ## Commands
 
 - `Encoding Keeper: 显示当前编码`
 - `Encoding Keeper: 使用记录编码打开`
-- `Encoding Keeper: 清除编码记录`
-- `Encoding Keeper: 清除所有编码记录`
+- `Encoding Keeper: 清除所选路径的编码记录`
+- `Encoding Keeper: 清除工作区全部编码记录`
 - `Encoding Keeper: 记录使用编码`
 - `Encoding Keeper: 一键转码为`
+
+The record and conversion actions are also available from the editor context menu. The single-record clear action is available from both the Explorer and editor context menus. Use the Command Palette to clear all records in the workspace.
 
 ## Git Diff for Non-UTF-8 Files
 
@@ -102,6 +114,8 @@ After recording GB2312/GBK for a file, you can use the normal Source Control dif
 - Pure ASCII files are treated as valid UTF-8, which is normally safe because ASCII bytes are shared by many encodings.
 - Binary files with NUL bytes are skipped during conversion.
 - Files with unsaved editor changes are skipped during conversion.
+- A folder record is written only when every eligible file in that folder converts successfully.
+- Git metadata, VS Code settings and test installations, dependencies, generated build output, coverage output, and symbolic links are excluded from recursive conversion.
 
 ## Requirements
 
@@ -131,10 +145,15 @@ Launch the extension locally by pressing `F5` in VS Code.
 
 ## Packaging and Publishing
 
-Create a production bundle and package:
+Build the production bundle when you only need to check the release build:
 
 ```bash
 npm run package
+```
+
+Create a VSIX package. This runs the production build through `vscode:prepublish`:
+
+```bash
 npm run vsix
 ```
 

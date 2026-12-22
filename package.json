@@ -1,9 +1,10 @@
 {
   "name": "encoding-keeper",
-  "displayName": "Encoding Keeper",
-  "description": "Remember and restore file encodings automatically.",
+  "displayName": "%extension.displayName%",
+  "description": "%extension.description%",
   "version": "0.0.8",
   "publisher": "yjrqz777",
+  "l10n": "./l10n",
   "icon": "assets/icon.png",
   "repository": {
     "type": "git",
@@ -47,93 +48,113 @@
     "commands": [
       {
         "command": "encodingKeeper.showCurrentEncoding",
-        "title": "Encoding Keeper: 显示当前编码"
+        "category": "%extension.category%",
+        "title": "%command.showCurrentEncoding%"
       },
       {
         "command": "encodingKeeper.openWithRememberedEncoding",
-        "title": "Encoding Keeper: 使用记录编码打开"
+        "category": "%extension.category%",
+        "title": "%command.openWithRememberedEncoding%"
       },
       {
         "command": "encodingKeeper.clearEncodingRecord",
-        "title": "Encoding Keeper: 清除编码记录"
+        "category": "%extension.category%",
+        "title": "%command.clearEncodingRecord%"
       },
       {
         "command": "encodingKeeper.clearAllEncodingRecords",
-        "title": "Encoding Keeper: 清除所有编码记录"
+        "category": "%extension.category%",
+        "title": "%command.clearAllEncodingRecords%"
       },
       {
         "command": "encodingKeeper.recordUtf8",
-        "title": "UTF-8"
+        "category": "%extension.category%",
+        "title": "%command.recordUtf8%"
       },
       {
         "command": "encodingKeeper.recordUtf8Bom",
-        "title": "UTF-8 with BOM"
+        "category": "%extension.category%",
+        "title": "%command.recordUtf8Bom%"
       },
       {
         "command": "encodingKeeper.recordGb2312",
-        "title": "GB2312"
+        "category": "%extension.category%",
+        "title": "%command.recordGb2312%"
       },
       {
         "command": "encodingKeeper.recordGbk",
-        "title": "GBK"
+        "category": "%extension.category%",
+        "title": "%command.recordGbk%"
       },
       {
         "command": "encodingKeeper.recordGb18030",
-        "title": "GB18030"
+        "category": "%extension.category%",
+        "title": "%command.recordGb18030%"
       },
       {
         "command": "encodingKeeper.recordBig5",
-        "title": "Big5"
+        "category": "%extension.category%",
+        "title": "%command.recordBig5%"
       },
       {
         "command": "encodingKeeper.recordShiftJis",
-        "title": "Shift JIS"
+        "category": "%extension.category%",
+        "title": "%command.recordShiftJis%"
       },
       {
         "command": "encodingKeeper.recordWindows1252",
-        "title": "Windows 1252"
+        "category": "%extension.category%",
+        "title": "%command.recordWindows1252%"
       },
       {
         "command": "encodingKeeper.convertUtf8",
-        "title": "UTF-8"
+        "category": "%extension.category%",
+        "title": "%command.convertUtf8%"
       },
       {
         "command": "encodingKeeper.convertUtf8Bom",
-        "title": "UTF-8 with BOM"
+        "category": "%extension.category%",
+        "title": "%command.convertUtf8Bom%"
       },
       {
         "command": "encodingKeeper.convertGb2312",
-        "title": "GB2312"
+        "category": "%extension.category%",
+        "title": "%command.convertGb2312%"
       },
       {
         "command": "encodingKeeper.convertGbk",
-        "title": "GBK"
+        "category": "%extension.category%",
+        "title": "%command.convertGbk%"
       },
       {
         "command": "encodingKeeper.convertGb18030",
-        "title": "GB18030"
+        "category": "%extension.category%",
+        "title": "%command.convertGb18030%"
       },
       {
         "command": "encodingKeeper.convertBig5",
-        "title": "Big5"
+        "category": "%extension.category%",
+        "title": "%command.convertBig5%"
       },
       {
         "command": "encodingKeeper.convertShiftJis",
-        "title": "Shift JIS"
+        "category": "%extension.category%",
+        "title": "%command.convertShiftJis%"
       },
       {
         "command": "encodingKeeper.convertWindows1252",
-        "title": "Windows 1252"
+        "category": "%extension.category%",
+        "title": "%command.convertWindows1252%"
       }
     ],
     "submenus": [
       {
         "id": "encodingKeeper.recordEncoding",
-        "label": "Encoding Keeper: 记录使用编码"
+        "label": "%submenu.recordEncoding%"
       },
       {
         "id": "encodingKeeper.convertEncoding",
-        "label": "Encoding Keeper: 一键转码为"
+        "label": "%submenu.convertEncoding%"
       }
     ],
     "menus": {
@@ -147,6 +168,11 @@
           "submenu": "encodingKeeper.convertEncoding",
           "when": "resourceScheme == file",
           "group": "navigation@91"
+        },
+        {
+          "command": "encodingKeeper.clearEncodingRecord",
+          "when": "resourceScheme == file",
+          "group": "navigation@92"
         }
       ],
       "encodingKeeper.recordEncoding": [
@@ -156,39 +182,39 @@
           "group": "encoding@10"
         },
         {
-          "command": "encodingKeeper.recordGb2312",
+          "command": "encodingKeeper.recordUtf8Bom",
           "when": "resourceScheme == file",
           "group": "encoding@20"
         },
         {
-          "command": "encodingKeeper.recordGbk",
+          "command": "encodingKeeper.recordGb2312",
           "when": "resourceScheme == file",
           "group": "encoding@30"
         },
         {
-          "command": "encodingKeeper.recordUtf8Bom",
-          "when": "resourceScheme == file",
-          "group": "encoding@35"
-        },
-        {
-          "command": "encodingKeeper.recordGb18030",
+          "command": "encodingKeeper.recordGbk",
           "when": "resourceScheme == file",
           "group": "encoding@40"
         },
         {
-          "command": "encodingKeeper.recordBig5",
+          "command": "encodingKeeper.recordGb18030",
           "when": "resourceScheme == file",
           "group": "encoding@50"
         },
         {
-          "command": "encodingKeeper.recordShiftJis",
+          "command": "encodingKeeper.recordBig5",
           "when": "resourceScheme == file",
           "group": "encoding@60"
         },
         {
-          "command": "encodingKeeper.recordWindows1252",
+          "command": "encodingKeeper.recordShiftJis",
           "when": "resourceScheme == file",
           "group": "encoding@70"
+        },
+        {
+          "command": "encodingKeeper.recordWindows1252",
+          "when": "resourceScheme == file",
+          "group": "encoding@80"
         }
       ],
       "encodingKeeper.convertEncoding": [
@@ -198,42 +224,47 @@
           "group": "encoding@10"
         },
         {
-          "command": "encodingKeeper.convertGb2312",
+          "command": "encodingKeeper.convertUtf8Bom",
           "when": "resourceScheme == file",
           "group": "encoding@20"
         },
         {
-          "command": "encodingKeeper.convertGbk",
+          "command": "encodingKeeper.convertGb2312",
           "when": "resourceScheme == file",
           "group": "encoding@30"
         },
         {
-          "command": "encodingKeeper.convertUtf8Bom",
-          "when": "resourceScheme == file",
-          "group": "encoding@35"
-        },
-        {
-          "command": "encodingKeeper.convertGb18030",
+          "command": "encodingKeeper.convertGbk",
           "when": "resourceScheme == file",
           "group": "encoding@40"
         },
         {
-          "command": "encodingKeeper.convertBig5",
+          "command": "encodingKeeper.convertGb18030",
           "when": "resourceScheme == file",
           "group": "encoding@50"
         },
         {
-          "command": "encodingKeeper.convertShiftJis",
+          "command": "encodingKeeper.convertBig5",
           "when": "resourceScheme == file",
           "group": "encoding@60"
         },
         {
-          "command": "encodingKeeper.convertWindows1252",
+          "command": "encodingKeeper.convertShiftJis",
           "when": "resourceScheme == file",
           "group": "encoding@70"
+        },
+        {
+          "command": "encodingKeeper.convertWindows1252",
+          "when": "resourceScheme == file",
+          "group": "encoding@80"
         }
       ],
       "editor/context": [
+        {
+          "submenu": "encodingKeeper.recordEncoding",
+          "when": "resourceScheme == file",
+          "group": "navigation@88"
+        },
         {
           "submenu": "encodingKeeper.convertEncoding",
           "when": "resourceScheme == file",
@@ -266,7 +297,7 @@
     "package": "npm run check-types && npm run lint && node esbuild.js --production",
     "compile-tests": "tsc -p . --outDir out",
     "watch-tests": "tsc -p . -w --outDir out",
-    "pretest": "npm run compile-tests && npm run compile && npm run lint",
+    "pretest": "npm run compile-tests && npm run compile",
     "check-types": "tsc --noEmit",
     "lint": "eslint src",
     "vsix": "vsce package --no-dependencies",
