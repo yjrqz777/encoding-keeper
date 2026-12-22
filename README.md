@@ -1,24 +1,24 @@
 # Encoding Keeper
 
-Encoding Keeper is a VS Code extension for projects that contain files with mixed encodings. It remembers the preferred encoding for individual files or folders, restores that encoding when files are opened, and can convert files or folders to another encoding.
+[English documentation](README_EN.md)
 
-Encoding Keeper 是一个 VS Code 扩展，用于管理工作区内混合编码文件。它可以记录文件或文件夹的编码、打开时自动恢复编码，并支持一键转码。转码会检查字符是否能被目标编码完整表示，避免静默丢字；文件夹任务可取消，并会跳过版本控制、VS Code 配置、依赖和构建产物目录。
+Encoding Keeper 是一个 VS Code 扩展，适用于包含多种文件编码的项目。它可以记录文件或文件夹的编码，在打开文件时恢复已记录的编码，也可以将文件或文件夹转为其他编码。
 
-## Features
+## 功能
 
-- Record an encoding for a file or folder from the Explorer context menu.
-- Store records in `.vscode/encoding-keeper.json` inside the workspace.
-- Automatically reopen files with the remembered encoding.
-- Prefer exact file records over folder records.
-- Show the active file encoding in the status bar.
-- Automatically restore remembered encodings for both working-tree files and VS Code Git diff documents.
-- Convert a file or folder to another encoding.
-- Ask for confirmation before converting a folder, and allow the conversion to be cancelled.
-- Skip `.git`, `node_modules`, and symbolic links during folder conversion.
-- Skip conversions that would replace characters unsupported by the target encoding.
-- Skip dirty files during conversion to avoid overwriting unsaved changes.
+- 在资源管理器右键菜单中为文件或文件夹记录编码。
+- 将编码记录保存在工作区的 `.vscode/encoding-keeper.json` 中。
+- 打开文件时自动恢复已记录的编码。
+- 文件级记录优先于文件夹级记录。
+- 在状态栏显示当前文件编码。
+- 自动为工作区文件和 VS Code Git 差异文档恢复已记录的编码。
+- 将单个文件或文件夹转为其他编码。
+- 文件夹转码前显示确认窗口，并支持取消正在执行的任务。
+- 文件夹转码时跳过 `.git`、`node_modules` 等受保护目录和符号链接。
+- 目标编码无法表示全部字符时跳过转码，避免静默替换字符。
+- 跳过有未保存更改的文件，避免覆盖编辑器中的内容。
 
-## Supported Encodings
+## 支持的编码
 
 - UTF-8
 - UTF-8 with BOM
@@ -29,47 +29,47 @@ Encoding Keeper 是一个 VS Code 扩展，用于管理工作区内混合编码�
 - Shift JIS
 - Windows 1252
 
-## Usage
+## 使用方法
 
-### Record an Encoding
+### 记录编码
 
-Right-click a file or folder in Explorer, then choose:
+在资源管理器中右键单击文件或文件夹，然后选择：
 
 ```text
 Encoding Keeper: 记录使用编码
 ```
 
-Select the encoding to remember. Folder records apply to files inside that folder unless a file has its own exact record.
+选择要记录的编码。文件夹记录会应用到其中的文件，除非文件本身设置了单独的记录。
 
-### Convert Encoding
+### 转换编码
 
-Right-click a file or folder in Explorer, then choose:
+在资源管理器中右键单击文件或文件夹，然后选择：
 
 ```text
 Encoding Keeper: 一键转码为
 ```
 
-Select the target encoding. File conversion runs immediately. Folder conversion shows a confirmation dialog first, then processes files recursively.
+选择目标编码。转换单个文件会立即执行。转换文件夹前会显示确认窗口，然后递归处理文件。
 
-Folder conversion excludes Git metadata, VS Code settings and test installations, dependencies, generated build output, coverage output, and symbolic links. You can still convert an individual file inside an excluded directory by selecting that file directly.
+文件夹转码会跳过 Git 元数据、VS Code 设置和测试安装目录、依赖目录、生成的构建输出、覆盖率输出以及符号链接。若要转换受排除目录中的某个文件，可以直接选中该文件。
 
-When converting an open file, Encoding Keeper closes the editor tab before writing the converted bytes. If VS Code cannot close the tab, the file is skipped. If the file was active, it is reopened with the target encoding afterward.
+转换已打开的文件时，扩展会先关闭对应的编辑器标签页，再写入转换后的字节。如果 VS Code 无法关闭标签页，该文件会被跳过。如果该文件原本处于活动状态，转换完成后会使用目标编码重新打开。
 
-Conversion is skipped when the target encoding cannot represent every character. The original file is left unchanged instead of silently replacing characters with `?` or another fallback.
+如果目标编码无法表示文件中的全部字符，扩展会跳过转换并保留原文件，避免静默替换为 `?` 或其他字符。
 
-If every eligible file in a folder converts successfully, the target encoding is saved as a folder record. When conversion is cancelled or any file is skipped or fails, only successfully converted files receive individual records. This avoids applying the target encoding to files that were left unchanged.
+只有文件夹中的所有可处理文件均成功转换后，扩展才会为该文件夹保存目标编码记录。如果任务被取消，或有文件被跳过或转换失败，扩展只会为成功转换的文件单独记录编码，避免将目标编码错误地应用到未更改的文件。
 
-If the source bytes are valid UTF-8, conversion decodes them as UTF-8 even when the file is currently displayed with the wrong encoding. This avoids saving already-garbled editor text when, for example, a UTF-8 file was opened as GB2312.
+如果源文件字节是有效的 UTF-8，转码时会按 UTF-8 解码，即使编辑器当前使用了错误编码显示该文件。这样可以避免把乱码文本写回文件。例如，UTF-8 文件误以 GB2312 打开时仍可从原始字节正确转码。
 
-## Record File
+## 编码记录文件
 
-Encoding records are stored at:
+编码记录保存在：
 
 ```text
 .vscode/encoding-keeper.json
 ```
 
-Example:
+示例：
 
 ```json
 {
@@ -83,15 +83,15 @@ Example:
 }
 ```
 
-Matching order:
+查找顺序如下：
 
-1. Exact file record in `files`.
-2. Nearest parent folder record in `folders`.
-3. VS Code default encoding behavior.
+1. `files` 中与文件路径完全匹配的记录。
+2. `folders` 中距离文件最近的父文件夹记录。
+3. VS Code 的默认编码行为。
 
-The record file is validated before use. If it is malformed or uses an unsupported file format, operations that need to read or update records report the problem and leave the file untouched. The explicit “clear all records” command can reset it after confirmation.
+使用前会验证记录文件。如果文件格式错误或版本不受支持，需要读取或更新记录的操作会报告问题并保留原文件。确认后，可以使用“清除工作区全部编码记录”命令重置记录文件。
 
-## Commands
+## 命令
 
 - `Encoding Keeper: 显示当前编码`
 - `Encoding Keeper: 使用记录编码打开`
@@ -100,71 +100,71 @@ The record file is validated before use. If it is malformed or uses an unsupport
 - `Encoding Keeper: 记录使用编码`
 - `Encoding Keeper: 一键转码为`
 
-The record and conversion actions are also available from the editor context menu. The single-record clear action is available from both the Explorer and editor context menus. Use the Command Palette to clear all records in the workspace.
+记录和转码操作也可以从编辑器右键菜单使用。清除单条记录的命令同时出现在资源管理器和编辑器右键菜单中。清除工作区全部记录的命令可从命令面板运行。
 
-## Git Diff for Non-UTF-8 Files
+## 非 UTF-8 文件的 Git 差异
 
-When VS Code opens a Git diff, the committed side uses a virtual `git:` document rather than the local `file:` URI. Encoding Keeper maps that Git URI back to the corresponding workspace file, reads its encoding record, and automatically reopens the Git document with the same encoding.
+VS Code 打开 Git 差异时，已提交版本使用虚拟 `git:` 文档，而不是本地 `file:` URI。Encoding Keeper 会将 Git URI 对应到工作区文件，读取该文件的编码记录，并使用相同编码重新打开 Git 差异文档。
 
-After recording GB2312/GBK for a file, you can use the normal Source Control diff. No separate Encoding Keeper compare command is required. This is equivalent to manually running VS Code's "Reopen with Encoding" action on the Git side of the diff.
+为文件记录 GB2312 或 GBK 后，可以直接使用常规的源代码管理差异视图，无需单独运行 Encoding Keeper 的比较命令。其效果相当于在差异视图的 Git 文件一侧手动运行 VS Code 的“使用编码重新打开”。
 
-## Notes and Limitations
+## 注意事项与限制
 
-- Encoding detection is conservative, not perfect. Some non-UTF-8 byte sequences can still be valid UTF-8.
-- Pure ASCII files are treated as valid UTF-8, which is normally safe because ASCII bytes are shared by many encodings.
-- Binary files with NUL bytes are skipped during conversion.
-- Files with unsaved editor changes are skipped during conversion.
-- A folder record is written only when every eligible file in that folder converts successfully.
-- Git metadata, VS Code settings and test installations, dependencies, generated build output, coverage output, and symbolic links are excluded from recursive conversion.
+- 编码检测采用保守策略，无法做到完全准确。一些非 UTF-8 编码的字节序列也可能是有效的 UTF-8。
+- 纯 ASCII 文件会被视为有效 UTF-8。这通常是安全的，因为 ASCII 字节在许多编码中相同。
+- 包含 NUL 字节的二进制文件会在转码时跳过。
+- 有未保存编辑器更改的文件会在转码时跳过。
+- 只有文件夹中的所有可处理文件均成功转换后，才会写入文件夹级记录。
+- 递归转码会排除 Git 元数据、VS Code 设置和测试安装目录、依赖目录、生成的构建输出、覆盖率输出以及符号链接。
 
-## Requirements
+## 环境要求
 
-VS Code 1.100.0 or newer is required.
+需要 VS Code 1.100.0 或更新版本。
 
-## Development
+## 开发
 
-Install dependencies:
+安装依赖：
 
 ```bash
 npm install
 ```
 
-Compile and bundle:
+执行编译和打包：
 
 ```bash
 npm run compile
 ```
 
-Run tests:
+运行测试：
 
 ```bash
 npm test
 ```
 
-Launch the extension locally by pressing `F5` in VS Code.
+在 VS Code 中按 `F5` 可在本地启动扩展。
 
-## Packaging and Publishing
+## 打包与发布
 
-Build the production bundle when you only need to check the release build:
+仅需检查生产构建时，运行：
 
 ```bash
 npm run package
 ```
 
-Create a VSIX package. This runs the production build through `vscode:prepublish`:
+创建 VSIX 安装包。该命令会通过 `vscode:prepublish` 执行生产构建：
 
 ```bash
 npm run vsix
 ```
 
-Install the generated package locally:
+在本地安装生成的安装包：
 
 ```bash
-code --install-extension encoding-keeper-0.0.8.vsix
+code --install-extension encoding-keeper-0.0.9.vsix
 ```
 
-The package-only workflow is `.github/workflows/package.yml`. The Marketplace publishing workflow is `.github/workflows/release.yml`; it requires the `VSCE_PAT` repository secret.
+仅打包工作流位于 `.github/workflows/package.yml`。Marketplace 发布工作流位于 `.github/workflows/release.yml`，需要在仓库中配置 `VSCE_PAT` 密钥。
 
-## Release Notes
+## 发布记录
 
-See [CHANGELOG.md](CHANGELOG.md).
+请参阅 [CHANGELOG.md](CHANGELOG.md)。
