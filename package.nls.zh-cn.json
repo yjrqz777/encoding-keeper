@@ -4,7 +4,7 @@
 	"extension.description": "记录、恢复文件编码，并安全地转换文件编码。",
 	"command.showCurrentEncoding": "显示当前编码",
 	"command.openWithRememberedEncoding": "使用记录编码打开",
-	"command.clearEncodingRecord": "清除所选路径的编码记录",
+	"command.clearEncodingRecord": "Encoding Keeper：清除记录",
 	"command.clearAllEncodingRecords": "清除工作区全部编码记录",
 	"command.recordUtf8": "记录为 UTF-8",
 	"command.recordUtf8Bom": "记录为 UTF-8（含 BOM）",
@@ -22,6 +22,6 @@
 	"command.convertBig5": "转码为 Big5",
 	"command.convertShiftJis": "转码为 Shift JIS",
 	"command.convertWindows1252": "转码为 Windows 1252",
-	"submenu.recordEncoding": "Encoding Keeper：记录使用编码",
-	"submenu.convertEncoding": "Encoding Keeper：一键转码为"
+	"submenu.recordEncoding": "Encoding Keeper：记录为",
+	"submenu.convertEncoding": "Encoding Keeper：转换为"
 }

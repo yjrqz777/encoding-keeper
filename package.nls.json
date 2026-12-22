@@ -4,7 +4,7 @@
 	"extension.description": "Remember, restore, and safely convert file encodings.",
 	"command.showCurrentEncoding": "Show Current Encoding",
 	"command.openWithRememberedEncoding": "Open with Remembered Encoding",
-	"command.clearEncodingRecord": "Clear Encoding Record for Selected Path",
+	"command.clearEncodingRecord": "Encoding Keeper: Clear Record",
 	"command.clearAllEncodingRecords": "Clear All Encoding Records in Workspace",
 	"command.recordUtf8": "Record as UTF-8",
 	"command.recordUtf8Bom": "Record as UTF-8 with BOM",
@@ -22,6 +22,6 @@
 	"command.convertBig5": "Convert to Big5",
 	"command.convertShiftJis": "Convert to Shift JIS",
 	"command.convertWindows1252": "Convert to Windows 1252",
-	"submenu.recordEncoding": "Encoding Keeper: Remember Encoding",
-	"submenu.convertEncoding": "Encoding Keeper: Convert Encoding To"
+	"submenu.recordEncoding": "Encoding Keeper: Remember As",
+	"submenu.convertEncoding": "Encoding Keeper: Convert To"
 }

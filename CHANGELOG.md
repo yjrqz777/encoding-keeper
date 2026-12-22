@@ -6,6 +6,16 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 
 ## [Unreleased]
 
+## [0.0.10] - 2026-12-22
+
+### 中文
+
+- 简化资源管理器和编辑器菜单文案，并修正扩展清单中的编码记录命令分类。
+
+### English
+
+- Shorten Explorer and editor menu labels, and simplify the clear-record command title.
+
 ## [0.0.9] - 2026-12-22
 
 ### 中文

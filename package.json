@@ -2,7 +2,7 @@
   "name": "encoding-keeper",
   "displayName": "%extension.displayName%",
   "description": "%extension.description%",
-  "version": "0.0.9",
+  "version": "0.0.10",
   "publisher": "yjrqz777",
   "l10n": "./l10n",
   "icon": "assets/icon.png",
@@ -58,7 +58,6 @@
       },
       {
         "command": "encodingKeeper.clearEncodingRecord",
-        "category": "%extension.category%",
         "title": "%command.clearEncodingRecord%"
       },
       {

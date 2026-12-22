@@ -95,10 +95,10 @@ Encoding Keeper: 一键转码为
 
 - `Encoding Keeper: 显示当前编码`
 - `Encoding Keeper: 使用记录编码打开`
-- `Encoding Keeper: 清除所选路径的编码记录`
+- `Encoding Keeper: 清除记录`
 - `Encoding Keeper: 清除工作区全部编码记录`
-- `Encoding Keeper: 记录使用编码`
-- `Encoding Keeper: 一键转码为`
+- `Encoding Keeper: 记录为`
+- `Encoding Keeper: 转换为`
 
 记录和转码操作也可以从编辑器右键菜单使用。清除单条记录的命令同时出现在资源管理器和编辑器右键菜单中。清除工作区全部记录的命令可从命令面板运行。
 
@@ -160,7 +160,7 @@ npm run vsix
 在本地安装生成的安装包：
 
 ```bash
-code --install-extension encoding-keeper-0.0.9.vsix
+code --install-extension encoding-keeper-0.0.10.vsix
 ```
 
 仅打包工作流位于 `.github/workflows/package.yml`。Marketplace 发布工作流位于 `.github/workflows/release.yml`，需要在仓库中配置 `VSCE_PAT` 密钥。

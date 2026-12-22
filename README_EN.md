@@ -95,10 +95,10 @@ The record file is validated before use. If it is malformed or uses an unsupport
 
 - `Encoding Keeper: Show Current Encoding`
 - `Encoding Keeper: Open with Remembered Encoding`
-- `Encoding Keeper: Clear Encoding Record for Selected Path`
+- `Encoding Keeper: Clear Record`
 - `Encoding Keeper: Clear All Encoding Records in Workspace`
-- `Encoding Keeper: Remember Encoding`
-- `Encoding Keeper: Convert Encoding To`
+- `Encoding Keeper: Remember As`
+- `Encoding Keeper: Convert To`
 
 The record and conversion actions are also available from the editor context menu. The single-record clear action is available from both the Explorer and editor context menus. Use the Command Palette to clear all records in the workspace.
 
@@ -160,7 +160,7 @@ npm run vsix
 Install the generated package locally:
 
 ```bash
-code --install-extension encoding-keeper-0.0.9.vsix
+code --install-extension encoding-keeper-0.0.10.vsix
 ```
 
 The package-only workflow is `.github/workflows/package.yml`. The Marketplace publishing workflow is `.github/workflows/release.yml`; it requires the `VSCE_PAT` repository secret.
